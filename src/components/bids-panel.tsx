@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { BidEditor } from "@/components/bid-editor";
 import { BidResults, type BidResult } from "@/components/bid-results";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -32,6 +33,12 @@ type Project = {
   applicationState: string | null;
   draft?: {
     state: string;
+    revision?: number;
+    reviewRequired?: boolean;
+    reviewApproved?: boolean;
+    reviewNotes?: unknown;
+    analysis?: unknown;
+    edited?: boolean;
     version: string;
     isDevelopment: boolean;
     reason: string | null;
@@ -117,6 +124,7 @@ export function BidsPanel({
   const [applicationPage, setApplicationPage] = useState(1);
   const [projectFilter, setProjectFilter] = useState("available");
   const [applicationFilter, setApplicationFilter] = useState("all");
+  const [editing, setEditing] = useState<Project | null>(null);
   const [selected, setSelected] = useState<Project | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -210,6 +218,21 @@ export function BidsPanel({
       setWorking(false);
     }
   }
+  async function prepare(project: Project) {
+    setWorking(true);
+    setError("");
+    try {
+      await api(`/bids/projects/${project.projectId}/prepare`, "POST");
+      await load();
+      toast.success("Analisis diperbarui. Periksa draft sebelum mengirim.");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) onUnauthorized();
+      else
+        setError(e instanceof Error ? e.message : "Analisis belum berhasil.");
+    } finally {
+      setWorking(false);
+    }
+  }
   async function submit() {
     if (!selected || working) return;
     setWorking(true);
@@ -218,7 +241,11 @@ export function BidsPanel({
       const result = await api<Application>(
         `/bids/projects/${selected.projectId}/submit`,
         "POST",
-        { confirmed: true, version: selected.version },
+        {
+          confirmed: true,
+          version: selected.version,
+          revision: selected.draft?.revision ?? 0,
+        },
       );
       if (result.state === "CONFIRMED")
         toast.success("Penawaran tercatat di Bilcode.");
@@ -484,11 +511,57 @@ export function BidsPanel({
                               )}
                             </div>
                           )}
+                          {project.available &&
+                            !project.hasApplied &&
+                            (!project.applicationState ||
+                              project.applicationState === "FAILED") &&
+                            project.draft?.state !== "PREPARING" && (
+                              <Button
+                                variant="outline"
+                                disabled={working}
+                                onClick={() => void prepare(project)}
+                              >
+                                {project.draft?.edited
+                                  ? "Analisis ulang (ganti draft edit)"
+                                  : "Siapkan / perbarui draft"}
+                              </Button>
+                            )}
+                          {project.draft?.reviewRequired && (
+                            <div className="notice">
+                              <p>
+                                {project.draft.reviewApproved
+                                  ? "Review tersimpan. Konfirmasi untuk mengirim payload ini."
+                                  : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
+                              </p>
+                            </div>
+                          )}
+                          {project.draft &&
+                            project.draft.state !== "PREPARING" &&
+                            project.draft.version === project.version &&
+                            project.available &&
+                            !project.hasApplied &&
+                            (!project.applicationState ||
+                              project.applicationState === "FAILED") && (
+                              <Button
+                                variant="outline"
+                                disabled={working}
+                                onClick={() => setEditing(project)}
+                              >
+                                Review & edit payload
+                              </Button>
+                            )}
                           <p className="field-help">
                             Terlihat pada {time(project.observedAt)}
                           </p>
                           <Button
-                            disabled={working || !canSubmit}
+                            disabled={
+                              working ||
+                              !canSubmit ||
+                              !!(
+                                project.draft?.reviewRequired &&
+                                !project.draft.reviewApproved
+                              )
+                            }
                             onClick={() => setSelected(project)}
                           >
                             <Send size={16} aria-hidden="true" />
@@ -678,6 +751,19 @@ export function BidsPanel({
           </>
         )}
       </Tabs>
+      {editing && (
+        <BidEditor
+          project={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            await load();
+            toast.success(
+              "Draft tervalidasi dan tersimpan. Belum dikirim ke Bilcode.",
+            );
+          }}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {
@@ -704,10 +790,10 @@ export function BidsPanel({
           <div className="notice">
             <TriangleAlert size={18} aria-hidden="true" />
             <div>
-              Judul dan deskripsi proyek dikirim ke Vikey untuk analisis. Sistem
-              mengirim proposed_amount: 0 dan estimasi hari dari AI yang
-              dibatasi deadline. Pastikan kamu bersedia mengerjakan lingkup
-              proyek ini.
+              Judul, deskripsi, serta isi lampiran yang terbaca dikirim ke Vikey
+              untuk analisis. Sistem mengirim proposed_amount: 0 dan estimasi
+              hari dari AI yang dibatasi deadline. Pastikan kamu bersedia
+              mengerjakan lingkup proyek ini.
             </div>
           </div>
           <p className="field-help">
