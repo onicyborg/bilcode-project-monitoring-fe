@@ -27,17 +27,24 @@ async function send(
   method: string,
   body?: unknown,
   token?: string,
+  binary = false,
 ) {
+  const multipart = typeof FormData !== "undefined" && body instanceof FormData;
   const response = await fetch(`/api${path}`, {
     method,
     credentials: "include",
     cache: "no-store",
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(body !== undefined && !multipart
+        ? { "Content-Type": "application/json" }
+        : {}),
     },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(body !== undefined
+      ? { body: multipart ? body : JSON.stringify(body) }
+      : {}),
   });
+  if (binary && response.ok) return response.blob();
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(
@@ -82,6 +89,7 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  binary = false,
 ): Promise<T> {
   if (path === "/auth/login") {
     generation++;
@@ -103,12 +111,12 @@ export async function api<T>(
   if (!accessToken || Date.now() >= expiresAt - 30_000) await refresh();
   const sentToken = accessToken;
   try {
-    return (await send(path, method, body, sentToken)) as T;
+    return (await send(path, method, body, sentToken, binary)) as T;
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
     // Another request may already have replaced the rejected token.
     if (accessToken === sentToken) await refresh();
-    return (await send(path, method, body, accessToken)) as T;
+    return (await send(path, method, body, accessToken, binary)) as T;
   }
 }
 

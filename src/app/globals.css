@@ -2339,3 +2339,160 @@ select {
     padding: 8px;
   }
 }
+
+.room-tools-button {
+  margin-inline-start: auto;
+}
+.room-icon,
+.room-tools-button,
+.room-context button,
+.room-selection button {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-grid;
+  place-items: center;
+}
+.room-camera {
+  display: none;
+}
+.room-file {
+  margin-block: 8px;
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--card);
+}
+.room-file img,
+.room-file video {
+  display: block;
+  max-height: 210px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.room-preview {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  min-width: 64px;
+  cursor: zoom-in;
+}
+.room-full-image {
+  max-height: 70dvh;
+  max-width: 100%;
+  object-fit: contain;
+  margin: auto;
+}
+.room-download,
+.room-selection > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  min-height: 44px;
+  text-align: left;
+}
+.room-download span,
+.room-selection span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.room-download svg,
+.room-selection svg {
+  flex: none;
+}
+.room-file small {
+  padding: 6px;
+  color: var(--bad-text);
+}
+.room-tools,
+.room-selection {
+  padding: 8px 12px;
+  overflow: auto;
+  max-height: 34%;
+  border-bottom: 1px solid var(--border);
+}
+.room-tools div,
+.room-actions div,
+.room-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.room-tools button,
+.room-actions button,
+.room-reactions button {
+  min-height: 44px;
+  padding: 4px 8px;
+  background: var(--secondary);
+  border-radius: 6px;
+}
+.room-tools form {
+  padding: 8px 0;
+}
+.room-tools input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--input);
+  padding: 8px;
+}
+.room-context,
+.chat-bubble blockquote {
+  border-inline-start: 3px solid var(--primary);
+  padding: 4px 8px;
+  background: var(--accent);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.room-context button {
+  vertical-align: middle;
+}
+.room-actions summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+  padding-block: 5px;
+}
+.room-selection {
+  max-height: 100px;
+}
+@media (max-width: 700px) {
+  .room-camera {
+    display: inline-grid;
+  }
+  .chat-conversation form {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chat-conversation textarea {
+    min-width: 68px;
+  }
+  .room-tools {
+    max-height: 40%;
+  }
+}
+.room-filters,
+.room-pins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+}
+.room-filters button,
+.room-pins button {
+  min-height: 44px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+.room-filters [aria-pressed="true"],
+.room-pins button {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.room-tools .room-actions form {
+  flex-wrap: wrap;
+}
