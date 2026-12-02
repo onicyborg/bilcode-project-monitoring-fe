@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { BidGenerationHistory } from "@/components/bid-generation-history";
 import { BidEditor } from "@/components/bid-editor";
 import { BidResults, type BidResult } from "@/components/bid-results";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -466,6 +467,11 @@ export function BidsPanel({
                                 "Deskripsi belum tersedia."}
                             </p>
                           </details>
+                          {project.draft && (
+                            <BidGenerationHistory
+                              projectId={project.projectId}
+                            />
+                          )}
                           {project.draft && (
                             <div>
                               <p className="field-help">
