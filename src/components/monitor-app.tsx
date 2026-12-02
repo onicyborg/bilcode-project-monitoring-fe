@@ -29,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { CookieDropzone } from "@/components/cookie-dropzone";
 import { BilcodeOtpLogin } from "@/components/bilcode-otp-login";
+import { ChatPanel } from "@/components/chat-panel";
 import { BidsPanel } from "@/components/bids-panel";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -56,7 +57,7 @@ import {
   type Summary,
 } from "@/lib/api";
 
-type Page = "overview" | "session" | "logs" | "settings" | "bids";
+type Page = "overview" | "session" | "logs" | "settings" | "bids" | "chat";
 type Action = (
   key: string,
   path: string,
@@ -68,6 +69,7 @@ const navigation = [
   { page: "overview", href: "/", text: "Ringkasan", icon: ListChecks },
   { page: "session", href: "/session", text: "Sesi Bilcode", icon: Cookie },
   { page: "bids", href: "/bids", text: "Penawaran", icon: ArrowUpRight },
+  { page: "chat", href: "/chat", text: "Chat", icon: WhatsappLogo },
   { page: "logs", href: "/logs", text: "Log & riwayat", icon: Clock },
   { page: "settings", href: "/settings", text: "Konfigurasi", icon: GearSix },
 ] as const;
@@ -418,6 +420,7 @@ export function MonitorApp({ page }: { page: Page }) {
                   session: "Sesi Bilcode",
                   logs: "Log & riwayat",
                   settings: "Konfigurasi",
+                  chat: "Chat Bilcode",
                   bids: "Proyek & penawaran",
                 }[page]
               }
@@ -432,6 +435,7 @@ export function MonitorApp({ page }: { page: Page }) {
                   logs: "Telusuri pengecekan, aktivitas backend, dan hasil pengiriman.",
                   settings:
                     "Atur frekuensi pengecekan dan tujuan notifikasi WhatsApp.",
+                  chat: "Baca dan balas pesan dengan sesi Bilcode monitoring.",
                   bids: "Pilih proyek, konfirmasi pengajuan, dan pantau perubahan status bid.",
                 }[page]
               }
@@ -461,6 +465,7 @@ export function MonitorApp({ page }: { page: Page }) {
           </div>
         ) : (
           <>
+            {page === "chat" && <ChatPanel />}
             {page === "bids" && (
               <BidsPanel
                 monitoringRunning={running}
