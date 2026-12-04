@@ -797,7 +797,7 @@ function Overview({
           <p>
             {!running
               ? "Tidak ada pengecekan atau refresh token otomatis. Kamu dapat menggunakan akun Bilcode di browser."
-              : `API diperiksa setiap ${config.intervalSeconds / 60} menit. Proyek baru akan dikirim sebagai teks JSON ke WhatsApp.`}
+              : `API diperiksa setiap ${config.intervalSeconds / 60} menit. Ringkasan proyek baru akan dikirim ke WhatsApp.`}
           </p>
           <div className="control-actions">
             {running ? (
@@ -1334,7 +1334,7 @@ function SettingsPanel({
         <h2>Uji pengiriman</h2>
         <p>
           Uji memakai konfigurasi yang sudah disimpan. Pesan dikirim sebagai
-          teks JSON ke nomor tujuan.
+          pesan singkat ke nomor tujuan.
         </p>
         <Button
           variant="outline"
@@ -1354,7 +1354,7 @@ function SettingsPanel({
         </Button>
         <Confirm
           title="Kirim pesan percobaan?"
-          description={`Satu pesan JSON dummy akan dikirim melalui device ${config.deviceId} ke WhatsApp +${config.phone}.`}
+          description={`Satu pesan percobaan akan dikirim melalui device ${config.deviceId} ke WhatsApp +${config.phone}.`}
           label="Kirim pesan percobaan"
           onConfirm={() =>
             action(
@@ -1367,7 +1367,7 @@ function SettingsPanel({
           }
         >
           <Button disabled={!!busy || !config.hasGowaPassword}>
-            Kirim JSON percobaan
+            Kirim pesan percobaan
           </Button>
         </Confirm>
         <Notice>
