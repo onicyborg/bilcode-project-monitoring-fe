@@ -579,7 +579,13 @@ export function BidsPanel({
                               <p>
                                 {project.draft.reviewApproved
                                   ? "Review tersimpan. Konfirmasi untuk mengirim payload ini."
-                                  : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
+                                  : data?.autoBid &&
+                                      project.draft.isDevelopment &&
+                                      project.draft.analysis?.engine ===
+                                        "Hermes" &&
+                                      !project.draft.edited
+                                    ? "Ada catatan tentang sumber atau lingkup. Auto-bid tetap dapat berjalan setelah pemeriksaan backend lolos."
+                                    : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
                               </p>
                             </div>
                           )}
