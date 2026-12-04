@@ -38,7 +38,11 @@ type Project = {
     reviewRequired?: boolean;
     reviewApproved?: boolean;
     reviewNotes?: unknown;
-    analysis?: unknown;
+    analysis?: {
+      engine?: string;
+      sources_review?: { source_id: string; status: string; summary: string }[];
+      sources?: { id: string; name: string }[];
+    } | null;
     edited?: boolean;
     version: string;
     isDevelopment: boolean;
@@ -503,6 +507,44 @@ export function BidsPanel({
                                     ingin melanjutkan.
                                   </p>
                                 )}
+                              {project.draft.analysis?.engine === "Hermes" && (
+                                <p className="field-help">
+                                  Dianalisis oleh Hermes
+                                </p>
+                              )}
+                              {Array.isArray(
+                                project.draft.analysis?.sources_review,
+                              ) &&
+                                project.draft.analysis.sources_review.length >
+                                  0 && (
+                                  <details>
+                                    <summary>
+                                      Hasil analisis lampiran dan tautan
+                                    </summary>
+                                    <ul className="list-disc pl-5">
+                                      {project.draft.analysis.sources_review.map(
+                                        (source, index) => (
+                                          <li
+                                            key={index}
+                                            className="break-words"
+                                          >
+                                            <strong>
+                                              {project.draft?.analysis?.sources?.find(
+                                                (item) =>
+                                                  item.id === source.source_id,
+                                              )?.name || source.source_id}
+                                            </strong>{" "}
+                                            ·{" "}
+                                            {source.status === "reviewed"
+                                              ? "Diperiksa"
+                                              : "Perlu review"}{" "}
+                                            · {source.summary}
+                                          </li>
+                                        ),
+                                      )}
+                                    </ul>
+                                  </details>
+                                )}
                               {project.draft.proposalPayload != null && (
                                 <details>
                                   <summary>Draft proposal tersimpan</summary>
@@ -537,7 +579,13 @@ export function BidsPanel({
                               <p>
                                 {project.draft.reviewApproved
                                   ? "Review tersimpan. Konfirmasi untuk mengirim payload ini."
-                                  : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
+                                  : data?.autoBid &&
+                                      project.draft.isDevelopment &&
+                                      project.draft.analysis?.engine ===
+                                        "Hermes" &&
+                                      !project.draft.edited
+                                    ? "Ada catatan tentang sumber atau lingkup. Auto-bid tetap dapat berjalan setelah pemeriksaan backend lolos."
+                                    : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
                               </p>
                             </div>
                           )}
