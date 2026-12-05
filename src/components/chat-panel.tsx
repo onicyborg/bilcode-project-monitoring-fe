@@ -826,7 +826,13 @@ export function ChatPanel() {
     );
   return (
     <>
-      <div className={"chat-inbox" + (active ? " chat-open" : "")}>
+      <div
+        className={
+          "chat-inbox" +
+          (active ? " chat-open" : "") +
+          (active?.project ? " chat-with-context" : "")
+        }
+      >
         <section className="chat-list" aria-label="Daftar percakapan">
           <label>
             <Search size={18} />
@@ -883,12 +889,45 @@ export function ChatPanel() {
           ))}
         </section>
         {active ? (
-          <Conversation
-            key={active.id}
-            thread={active}
-            back={() => open(null)}
-            refreshThreads={load}
-          />
+          <>
+            <Conversation
+              key={active.id}
+              thread={active}
+              back={() => open(null)}
+              refreshThreads={load}
+            />
+            {active.project && (
+              <aside
+                className="chat-project-context"
+                aria-label="Konteks proyek"
+              >
+                <h2>Proyek terkait</h2>
+                <strong>{active.project}</strong>
+                <dl>
+                  {active.deadline && (
+                    <div>
+                      <dt>Deadline</dt>
+                      <dd>{active.deadline.slice(0, 10)}</dd>
+                    </div>
+                  )}
+                  {typeof active.progress === "number" && (
+                    <div>
+                      <dt>Progres</dt>
+                      <dd>{active.progress}%</dd>
+                    </div>
+                  )}
+                </dl>
+                {Boolean(active.docs?.length) && (
+                  <>
+                    <h3>Dokumen proyek</h3>
+                    {active.docs?.map((file) => (
+                      <AttachmentCard key={file.url} file={file} />
+                    ))}
+                  </>
+                )}
+              </aside>
+            )}
+          </>
         ) : (
           <div className="chat-empty">
             <MessagesSquare size={32} />

@@ -1,6 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
+import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
+import { type ReactNode } from "react";
+import { WorkspaceMotion } from "@/components/workspace-motion";
+import brandIcon from "@/app/icon.png";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
@@ -21,7 +27,10 @@ import {
   MessageCircle as WhatsappLogo,
   ArrowUpRight,
   ChevronRight,
+  Ellipsis,
   ShieldCheck,
+  Eye,
+  EyeOff,
   Activity,
   Bell,
   Timer,
@@ -29,8 +38,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { CookieDropzone } from "@/components/cookie-dropzone";
 import { BilcodeOtpLogin } from "@/components/bilcode-otp-login";
-import { ChatPanel } from "@/components/chat-panel";
-import { BidsPanel } from "@/components/bids-panel";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,7 +64,19 @@ import {
   type Summary,
 } from "@/lib/api";
 
-type Page = "overview" | "session" | "logs" | "settings" | "bids" | "chat";
+const loadingPanel = () => (
+  <div className="panel loading-state" role="status">
+    Memuat menu…
+  </div>
+);
+const BidsPanel = dynamic(
+  () => import("@/components/bids-panel").then((module) => module.BidsPanel),
+  { loading: loadingPanel },
+);
+const ChatPanel = dynamic(
+  () => import("@/components/chat-panel").then((module) => module.ChatPanel),
+  { loading: loadingPanel },
+);
 type Action = (
   key: string,
   path: string,
@@ -216,7 +235,11 @@ function Confirm({
   );
 }
 
-export function MonitorApp({ page }: { page: Page }) {
+export function MonitorApp({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const currentMenu = navigation.find((item) => item.href === pathname);
+  const page = currentMenu?.page ?? "overview";
+  const [moreOpen, setMoreOpen] = useState(false);
   const [user, setUser] = useState<string | null>(null);
   const [booting, setBooting] = useState(true);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -230,7 +253,12 @@ export function MonitorApp({ page }: { page: Page }) {
   > | null>(null);
   const refreshId = useRef(0);
   const { theme, setTheme } = useTheme();
-  const clearUser = useCallback(() => setUser(null), []);
+  const clearUser = useCallback(() => {
+    refreshId.current++;
+    setUser(null);
+    setSummary(null);
+    setRows(null);
+  }, []);
 
   useEffect(() => {
     api<{ username: string }>("/auth/me")
@@ -250,38 +278,70 @@ export function MonitorApp({ page }: { page: Page }) {
       const result = await api<Summary>("/monitor/summary");
       if (current !== refreshId.current) return;
       setSummary(result);
-      if (page === "logs") {
-        const endpoint =
-          logKind === "checks"
-            ? "/logs/checks"
-            : logKind === "notifications"
-              ? "/logs/notifications"
-              : `/logs/events?category=${logKind === "requests" ? "REQUEST" : "ACTIVITY"}`;
-        const separator = endpoint.includes("?") ? "&" : "?";
-        const data = await api<Paginated<CheckRun | EventLog | Notification>>(
-          `${endpoint}${separator}page=${logPage}&limit=15${level && ["events", "requests"].includes(logKind) ? `&level=${level}` : ""}`,
-        );
-        if (current !== refreshId.current) return;
-        setRows(data);
-      }
       setError("");
     } catch (reason) {
       if (current !== refreshId.current) return;
       if (reason instanceof ApiError && reason.status === 401) {
-        setUser(null);
-        setSummary(null);
+        clearUser();
       } else
         setError(
           reason instanceof Error ? reason.message : "Pembaruan data gagal.",
         );
     }
-  }, [page, logKind, logPage, level]);
+  }, [clearUser]);
   useEffect(() => {
     if (!user) return;
     void load();
     const interval = setInterval(() => void load(), 10000);
     return () => clearInterval(interval);
   }, [user, load]);
+
+  const [logsError, setLogsError] = useState("");
+  const [logsRefresh, setLogsRefresh] = useState(0);
+  const loadLogs = useCallback(
+    async (signal?: AbortSignal) => {
+      const endpoint =
+        logKind === "checks"
+          ? "/logs/checks"
+          : logKind === "notifications"
+            ? "/logs/notifications"
+            : `/logs/events?category=${logKind === "requests" ? "REQUEST" : "ACTIVITY"}`;
+      const separator = endpoint.includes("?") ? "&" : "?";
+      try {
+        const data = await api<Paginated<CheckRun | EventLog | Notification>>(
+          `${endpoint}${separator}page=${logPage}&limit=15${level && ["events", "requests"].includes(logKind) ? `&level=${level}` : ""}`,
+        );
+        if (!signal?.aborted) {
+          setRows(data);
+          setLogsError("");
+        }
+      } catch (reason) {
+        if (signal?.aborted) return;
+        if (reason instanceof ApiError && reason.status === 401) clearUser();
+        else
+          setLogsError(
+            reason instanceof Error ? reason.message : "Riwayat gagal dimuat.",
+          );
+      }
+    },
+    [clearUser, logKind, logPage, level],
+  );
+
+  useEffect(() => {
+    if (!user || page !== "logs") return;
+    const controller = new AbortController();
+    void loadLogs(controller.signal);
+    const interval = setInterval(() => void loadLogs(controller.signal), 10000);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
+  }, [user, page, loadLogs, logsRefresh]);
+
+  function refreshPage() {
+    void load();
+    if (page === "logs") setLogsRefresh((value) => value + 1);
+  }
 
   const action: Action = async (key, path, method = "POST", body, success) => {
     setBusy(key);
@@ -291,7 +351,7 @@ export function MonitorApp({ page }: { page: Page }) {
       await load();
       return true;
     } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 401) setUser(null);
+      if (reason instanceof ApiError && reason.status === 401) clearUser();
       toast.error(
         reason instanceof Error ? reason.message : "Aksi gagal. Coba kembali.",
       );
@@ -301,6 +361,7 @@ export function MonitorApp({ page }: { page: Page }) {
     }
   };
 
+  if (!currentMenu) return children;
   if (booting)
     return (
       <main className="boot" aria-live="polite">
@@ -308,7 +369,18 @@ export function MonitorApp({ page }: { page: Page }) {
         <p>Memuat panel monitoring…</p>
       </main>
     );
-  if (!user) return <Login error={error} onLogin={setUser} />;
+  if (!user)
+    return (
+      <WorkspaceMotion ready={false}>
+        <Login
+          error={error}
+          onLogin={(username) => {
+            setError("");
+            setUser(username);
+          }}
+        />
+      </WorkspaceMotion>
+    );
   const running = Boolean(summary?.state.desiredRunning);
 
   return (
@@ -318,14 +390,24 @@ export function MonitorApp({ page }: { page: Page }) {
       </a>
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="header-context">
-            <span>Workspace</span>
-            <ChevronRight size={14} aria-hidden="true" />
-            <strong>Bilcode Monitoring</strong>
-          </div>
-          <Link className="mobile-wordmark" href="/">
-            Bilcode<span>Monitoring</span>
+          <Link className="workspace-brand" href="/">
+            <Image src={brandIcon} alt="" width={38} height={38} preload />
+            <span>
+              Bilcode <strong>Monitoring</strong>
+            </span>
           </Link>
+          <nav className="desktop-navigation" aria-label="Navigasi utama">
+            {navigation.map((item) => (
+              <Link
+                key={item.page}
+                href={item.href}
+                aria-current={page === item.page ? "page" : undefined}
+              >
+                <item.icon size={16} aria-hidden="true" />
+                {item.text}
+              </Link>
+            ))}
+          </nav>
           <div className="header-tools">
             <span className="environment">Zona waktu · WIB</span>
             <Button
@@ -343,8 +425,7 @@ export function MonitorApp({ page }: { page: Page }) {
               onClick={async () => {
                 try {
                   await api("/auth/logout", "POST");
-                  setUser(null);
-                  setSummary(null);
+                  clearUser();
                 } catch {
                   toast.error("Gagal keluar. Coba kembali.");
                 }
@@ -356,221 +437,229 @@ export function MonitorApp({ page }: { page: Page }) {
           </div>
         </div>
       </header>
-      <nav className="main-nav" aria-label="Navigasi utama">
-        <Link className="sidebar-brand" href="/">
-          Bilcode<span>Project Monitoring</span>
-        </Link>
-        <p className="nav-label">Workspace</p>
-        <div className="nav-links">
-          {navigation.map((item) => (
-            <Link
-              key={item.page}
-              href={item.href}
-              aria-current={page === item.page ? "page" : undefined}
-              className={page === item.page ? "active" : ""}
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <nav className="mobile-navigation" aria-label="Navigasi utama">
+          {navigation
+            .filter((item) => ["overview", "bids", "chat"].includes(item.page))
+            .map((item) => (
+              <Link
+                key={item.page}
+                href={item.href}
+                aria-current={page === item.page ? "page" : undefined}
+              >
+                <item.icon size={21} aria-hidden="true" />
+                {item.page === "bids" ? "Proyek" : item.text}
+              </Link>
+            ))}
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              data-current={["session", "logs", "settings"].includes(page)}
             >
-              <item.icon size={19} aria-hidden="true" />
-              <span>{item.text}</span>
-              <ChevronRight
-                size={15}
-                className="nav-chevron"
-                aria-hidden="true"
-              />
-            </Link>
-          ))}
-        </div>
-        <div className="sidebar-workflow">
-          <p>Alur notifikasi</p>
-          <span>
-            <Cookie size={16} aria-hidden="true" /> Sesi Bilcode
-          </span>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span>
-            <ListChecks size={16} aria-hidden="true" /> Pengecekan proyek
-          </span>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span>
-            <WhatsappLogo size={16} aria-hidden="true" /> Notifikasi WhatsApp
-          </span>
-        </div>
-        <div className="sidebar-bottom">
-          <span className="operator-initial" aria-hidden="true">
-            {user.slice(0, 1).toUpperCase()}
-          </span>
-          <div>
-            <strong>{user}</strong>
-            <span>Operator monitoring</span>
-          </div>
-          <ShieldCheck size={18} aria-hidden="true" />
-        </div>
-      </nav>
-      <main id="main" className="content">
-        <div className="page-heading">
-          <div>
-            <p className="section-label">
-              {page === "overview"
-                ? "Pusat kendali"
-                : "Workspace / " +
-                  navigation.find((item) => item.page === page)?.text}
-            </p>
-            <h1>
-              {
-                {
-                  overview: "Semua dalam pantauan.",
-                  session: "Sesi Bilcode",
-                  logs: "Log & riwayat",
-                  settings: "Konfigurasi",
-                  chat: "Chat Bilcode",
-                  bids: "Proyek & penawaran",
-                }[page]
-              }
-            </h1>
-            <p>
-              {
-                {
-                  overview:
-                    "Kelola pengecekan proyek dan pengiriman notifikasi dari satu tempat.",
-                  session:
-                    "Hubungkan akun dan kelola sesi untuk pengecekan proyek.",
-                  logs: "Telusuri pengecekan, aktivitas backend, dan hasil pengiriman.",
-                  settings:
-                    "Atur frekuensi pengecekan dan tujuan notifikasi WhatsApp.",
-                  chat: "Baca dan balas pesan dengan sesi Bilcode monitoring.",
-                  bids: "Pilih proyek, konfirmasi pengajuan, dan pantau perubahan status bid.",
-                }[page]
-              }
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            aria-label="Segarkan data"
-            onClick={() => void load()}
-            disabled={!!busy}
-          >
-            <ArrowClockwise size={18} />
-            Segarkan
-          </Button>
-        </div>
-        {error && (
-          <Notice error>
-            {error}{" "}
-            <button className="inline-button" onClick={() => void load()}>
-              Coba lagi
+              <Ellipsis size={22} aria-hidden="true" /> Lainnya
             </button>
-          </Notice>
-        )}
-        {!summary ? (
-          <div className="panel loading-state" aria-live="polite">
-            Mengambil status dari backend…
+          </DialogTrigger>
+        </nav>
+        <DialogContent className="mobile-more" data-lenis-prevent>
+          <DialogHeader>
+            <DialogTitle>Lainnya</DialogTitle>
+            <DialogDescription className="sr-only">
+              Pengaturan dan riwayat monitoring
+            </DialogDescription>
+          </DialogHeader>
+          {navigation
+            .filter((item) =>
+              ["session", "logs", "settings"].includes(item.page),
+            )
+            .map((item) => (
+              <Link
+                key={item.page}
+                href={item.href}
+                aria-current={page === item.page ? "page" : undefined}
+                onClick={() => setMoreOpen(false)}
+              >
+                <item.icon size={19} aria-hidden="true" /> {item.text}
+              </Link>
+            ))}
+        </DialogContent>
+      </Dialog>
+      <main id="main" tabIndex={-1} className={`content content-${page}`}>
+        <WorkspaceMotion key={page} ready={Boolean(summary)}>
+          <div className="page-heading">
+            <div>
+              <h1>
+                {
+                  {
+                    overview: "Ringkasan monitoring",
+                    session: "Sesi Bilcode",
+                    logs: "Log & riwayat",
+                    settings: "Konfigurasi",
+                    chat: "Chat Bilcode",
+                    bids: "Proyek & penawaran",
+                  }[page]
+                }
+              </h1>
+              <p>
+                {
+                  {
+                    overview:
+                      "Kelola pengecekan proyek dan pengiriman notifikasi dari satu tempat.",
+                    session:
+                      "Hubungkan akun dan kelola sesi untuk pengecekan proyek.",
+                    logs: "Telusuri pengecekan, aktivitas backend, dan hasil pengiriman.",
+                    settings:
+                      "Atur frekuensi pengecekan dan tujuan notifikasi WhatsApp.",
+                    chat: "Baca dan balas pesan dengan sesi Bilcode monitoring.",
+                    bids: "Pilih proyek, konfirmasi pengajuan, dan pantau perubahan status bid.",
+                  }[page]
+                }
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              aria-label="Segarkan data"
+              onClick={refreshPage}
+              disabled={!!busy}
+            >
+              <ArrowClockwise size={18} />
+              Segarkan
+            </Button>
           </div>
-        ) : (
-          <>
-            {page === "chat" && <ChatPanel />}
-            {page === "bids" && (
-              <BidsPanel
-                monitoringRunning={running}
-                onUnauthorized={clearUser}
-              />
-            )}
-            {page === "overview" && (
-              <Overview summary={summary} busy={busy} action={action} />
-            )}
-            {page === "session" && (
-              <SessionPanel
-                summary={summary}
-                busy={busy}
-                action={action}
-                onSessionChanged={() => void load()}
-              />
-            )}
-            {page === "settings" && (
-              <SettingsPanel
-                key={summary.config.updatedAt}
-                config={summary.config}
-                running={running}
-                busy={busy}
-                action={action}
-              />
-            )}
-            {page === "logs" && (
-              <section className="panel">
-                <h2 className="sr-only">Riwayat monitoring dan aktivitas</h2>
-                <div className="panel-toolbar">
-                  <Tabs
-                    value={logKind}
-                    onValueChange={(value) => {
-                      setLogKind(value);
-                      setLogPage(1);
-                      setRows(null);
-                    }}
-                  >
-                    <TabsList aria-label="Jenis log">
-                      <TabsTrigger value="checks">Pengecekan</TabsTrigger>
-                      <TabsTrigger value="events">Aktivitas</TabsTrigger>
-                      <TabsTrigger value="notifications">
-                        Notifikasi
-                      </TabsTrigger>
-                      <TabsTrigger value="requests">Request API</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  {["events", "requests"].includes(logKind) && (
-                    <div className="filter">
-                      <Label htmlFor="log-level">Level</Label>
-                      <select
-                        id="log-level"
-                        value={level}
-                        onChange={(event) => {
-                          setLevel(event.target.value);
-                          setLogPage(1);
-                        }}
-                      >
-                        <option value="">Semua</option>
-                        {["INFO", "SUCCESS", "WARNING", "ERROR"].map(
-                          (value) => (
-                            <option value={value} key={value}>
-                              {statusName(value)}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </div>
-                  )}
-                </div>
-                {!rows ? (
-                  <p className="loading-state" aria-live="polite">
-                    Memuat riwayat…
-                  </p>
-                ) : (
-                  <>
-                    <LogRows kind={logKind} rows={rows.items} />
-                    <div className="pagination">
-                      <span>
-                        {rows.total} catatan · Halaman {rows.page} dari{" "}
-                        {rows.pages}
-                      </span>
-                      <div>
-                        <Button
-                          variant="outline"
-                          disabled={logPage <= 1}
-                          onClick={() => setLogPage((value) => value - 1)}
+          {error && (
+            <Notice error>
+              {error}{" "}
+              <button className="inline-button" onClick={refreshPage}>
+                Coba lagi
+              </button>
+            </Notice>
+          )}
+          {!summary ? (
+            <div className="panel loading-state" aria-live="polite">
+              Mengambil status dari backend…
+            </div>
+          ) : (
+            <>
+              {page === "chat" && <ChatPanel />}
+              {page === "bids" && (
+                <BidsPanel
+                  monitoringRunning={running}
+                  onUnauthorized={clearUser}
+                />
+              )}
+              {page === "overview" && (
+                <Overview summary={summary} busy={busy} action={action} />
+              )}
+              {page === "session" && (
+                <SessionPanel
+                  summary={summary}
+                  busy={busy}
+                  action={action}
+                  onSessionChanged={() => void load()}
+                />
+              )}
+              {page === "settings" && (
+                <SettingsPanel
+                  key={summary.config.updatedAt}
+                  config={summary.config}
+                  running={running}
+                  busy={busy}
+                  action={action}
+                />
+              )}
+              {page === "logs" && (
+                <section className="panel logs-panel">
+                  <h2 className="sr-only">Riwayat monitoring dan aktivitas</h2>
+                  <div className="panel-toolbar">
+                    <Tabs
+                      value={logKind}
+                      onValueChange={(value) => {
+                        setLogKind(value);
+                        setLogPage(1);
+                        setRows(null);
+                      }}
+                    >
+                      <TabsList aria-label="Jenis log">
+                        <TabsTrigger value="checks">Pengecekan</TabsTrigger>
+                        <TabsTrigger value="events">Aktivitas</TabsTrigger>
+                        <TabsTrigger value="notifications">
+                          Notifikasi
+                        </TabsTrigger>
+                        <TabsTrigger value="requests">Request API</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                    {["events", "requests"].includes(logKind) && (
+                      <div className="filter">
+                        <Label htmlFor="log-level">Level</Label>
+                        <select
+                          id="log-level"
+                          value={level}
+                          onChange={(event) => {
+                            setLevel(event.target.value);
+                            setLogPage(1);
+                          }}
                         >
-                          Sebelumnya
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={logPage >= rows.pages}
-                          onClick={() => setLogPage((value) => value + 1)}
-                        >
-                          Berikutnya
-                        </Button>
+                          <option value="">Semua</option>
+                          {["INFO", "SUCCESS", "WARNING", "ERROR"].map(
+                            (value) => (
+                              <option value={value} key={value}>
+                                {statusName(value)}
+                              </option>
+                            ),
+                          )}
+                        </select>
                       </div>
-                    </div>
-                  </>
-                )}
-              </section>
-            )}
-          </>
-        )}
+                    )}
+                  </div>
+                  {logsError && (
+                    <Notice error>
+                      {logsError}{" "}
+                      <button className="inline-button" onClick={refreshPage}>
+                        Coba lagi
+                      </button>
+                    </Notice>
+                  )}
+                  {!rows && !logsError ? (
+                    <p className="loading-state" aria-live="polite">
+                      Memuat riwayat…
+                    </p>
+                  ) : rows ? (
+                    <>
+                      <LogRows kind={logKind} rows={rows.items} />
+                      <div className="pagination" data-scroll-reveal>
+                        <span>
+                          {rows.total} catatan · Halaman {rows.page} dari{" "}
+                          {rows.pages}
+                        </span>
+                        <div>
+                          <Button
+                            variant="outline"
+                            disabled={logPage <= 1}
+                            onClick={() => {
+                              setRows(null);
+                              setLogPage((value) => value - 1);
+                            }}
+                          >
+                            Sebelumnya
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={logPage >= rows.pages}
+                            onClick={() => {
+                              setRows(null);
+                              setLogPage((value) => value + 1);
+                            }}
+                          >
+                            Berikutnya
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+                </section>
+              )}
+            </>
+          )}
+        </WorkspaceMotion>
       </main>
       <footer className="app-footer">
         <span>Bilcode Monitoring</span>
@@ -590,21 +679,20 @@ function Login({
   const { theme, setTheme } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <main className="login-shell">
       <div className="login-intro">
-        <span className="wordmark">
-          Bilcode<span>Project Monitoring</span>
-        </span>
-        <p className="login-eyebrow">Dari proyek baru ke WhatsApp kamu.</p>
-        <h1>
-          Tetap terhubung.
-          <br />
-          Tanpa terus memeriksa.
-        </h1>
+        <div className="workspace-brand">
+          <Image src={brandIcon} alt="" width={44} height={44} preload />
+          <span>
+            Bilcode <strong>Monitoring</strong>
+          </span>
+        </div>
+        <h1>Pantau proyek Bilcode</h1>
         <p>
-          Satu ruang untuk mengelola sesi Bilcode, memantau proyek, dan mengatur
-          notifikasi WhatsApp.
+          Kelola sesi, tinjau penawaran, dan balas pesan klien dari panel
+          monitoring.
         </p>
         <div className="login-note">
           <Pause size={22} aria-hidden="true" />
@@ -632,7 +720,7 @@ function Login({
       </div>
       <section className="login-panel">
         <div className="login-panel-top">
-          <p className="section-label">Workspace operator</p>
+          <span className="section-label">Akun operator</span>
           <Button
             type="button"
             variant="ghost"
@@ -646,7 +734,6 @@ function Login({
           </Button>
         </div>
         <h2>Masuk ke monitoring</h2>
-        <p>Selamat datang kembali. Masuk untuk mengelola monitoring kamu.</p>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -684,14 +771,27 @@ function Login({
           </div>
           <div className="field">
             <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              maxLength={256}
-            />
+            <div className="password-field">
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                maxLength={256}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={
+                  showPassword ? "Sembunyikan password" : "Tampilkan password"
+                }
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </Button>
+            </div>
           </div>
           {(message || error) && (
             <p role="alert" className="form-error">
@@ -733,43 +833,6 @@ function Overview({
           : "Monitoring berjalan";
   return (
     <>
-      <div className="metric-grid" aria-label="Ringkasan aktivitas">
-        <div className="metric">
-          <div className="metric-label">
-            <Activity size={18} aria-hidden="true" />
-            Pengecekan
-          </div>
-          <strong>
-            {summary.statistics.checks24h}
-            <span>kali</span>
-          </strong>
-          <p>Dalam 24 jam terakhir</p>
-        </div>
-        <div className="metric">
-          <div className="metric-label">
-            <Bell size={18} aria-hidden="true" />
-            Proyek dinotifikasikan
-          </div>
-          <strong>
-            {summary.statistics.notificationsSent}
-            <span>proyek</span>
-          </strong>
-          <p>Total pengiriman berhasil</p>
-        </div>
-        <div className="metric">
-          <div className="metric-label">
-            <Timer size={18} aria-hidden="true" />
-            Interval pengecekan
-          </div>
-          <strong>
-            {config.intervalSeconds / 60}
-            <span>menit</span>
-          </strong>
-          <Link href="/settings">
-            Atur frekuensi <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        </div>
-      </div>
       <div className="overview-grid">
         <section className={`control-panel ${running ? "is-running" : ""}`}>
           <div className="control-heading">
@@ -927,7 +990,44 @@ function Overview({
           </div>
         </aside>
       </div>
-      <div className="summary-strip">
+      <div className="metric-grid" aria-label="Ringkasan aktivitas">
+        <div className="metric">
+          <div className="metric-label">
+            <Activity size={18} aria-hidden="true" />
+            Pengecekan
+          </div>
+          <strong>
+            {summary.statistics.checks24h}
+            <span>kali</span>
+          </strong>
+          <p>Dalam 24 jam terakhir</p>
+        </div>
+        <div className="metric">
+          <div className="metric-label">
+            <Bell size={18} aria-hidden="true" />
+            Proyek dinotifikasikan
+          </div>
+          <strong>
+            {summary.statistics.notificationsSent}
+            <span>proyek</span>
+          </strong>
+          <p>Total pengiriman berhasil</p>
+        </div>
+        <div className="metric">
+          <div className="metric-label">
+            <Timer size={18} aria-hidden="true" />
+            Interval pengecekan
+          </div>
+          <strong>
+            {config.intervalSeconds / 60}
+            <span>menit</span>
+          </strong>
+          <Link href="/settings">
+            Atur frekuensi <ArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+      <div className="summary-strip" data-scroll-reveal>
         <ShieldCheck size={16} aria-hidden="true" />
         <span>
           Peringatan autentikasi{" "}
@@ -937,7 +1037,7 @@ function Overview({
             : "Aktifkan dari Konfigurasi untuk menerima peringatan sesi."}
         </span>
       </div>
-      <section className="panel">
+      <section className="panel" data-scroll-reveal>
         <div className="panel-title">
           <div>
             <h2>Pengecekan terbaru</h2>
@@ -968,7 +1068,7 @@ function SessionPanel({
   const [uploadRevision, setUploadRevision] = useState(0);
   const running = summary.state.desiredRunning;
   return (
-    <div className="two-column">
+    <div className="two-column session-layout">
       <section className="panel form-panel">
         <div className="panel-title">
           <div>
@@ -1092,19 +1192,7 @@ function SessionPanel({
             {busy === "validate" ? "Memvalidasi…" : "Validasi sesi"}
           </Button>
         </div>
-        <dl className="details-list">
-          <Fact label="Sesi disimpan">{time(summary.session.importedAt)}</Fact>
-          <Fact label="Validasi terakhir">
-            {time(summary.session.validatedAt)}
-          </Fact>
-          <Fact label="Refresh terakhir">
-            {time(summary.session.refreshedAt)}
-          </Fact>
-        </dl>
-        {summary.session.lastError && (
-          <Notice error>{summary.session.lastError}</Notice>
-        )}
-        <div className="danger-zone">
+        <div className="danger-zone" data-scroll-reveal>
           <div>
             <h3>Hapus sesi tersimpan</h3>
             <p>Riwayat pengecekan dan notifikasi tetap disimpan.</p>
@@ -1133,7 +1221,21 @@ function SessionPanel({
         </div>
       </section>
       <aside className="instructions">
-        <h2>Login dari mobile atau desktop</h2>
+        <h2>Aktivitas sesi</h2>
+        <dl className="details-list session-activity">
+          <Fact label="Sesi disimpan">{time(summary.session.importedAt)}</Fact>
+          <Fact label="Validasi terakhir">
+            {time(summary.session.validatedAt)}
+          </Fact>
+          <Fact label="Refresh terakhir">
+            {time(summary.session.refreshedAt)}
+          </Fact>
+        </dl>
+        {summary.session.lastError && (
+          <Notice error>{summary.session.lastError}</Notice>
+        )}
+        <h2 className="session-help-title">Cara menghubungkan akun</h2>
+
         <ol>
           <li>Hentikan monitoring dan tunggu status berhenti.</li>
           <li>Masukkan email akun Bilcode, lalu minta kode OTP.</li>
@@ -1168,7 +1270,7 @@ function SettingsPanel({
   const [alerts, setAlerts] = useState(config.authAlerts);
   const [autoBid, setAutoBid] = useState(config.autoBid ?? false);
   return (
-    <div className="two-column">
+    <div className="two-column settings-layout">
       <section className="panel form-panel">
         <div className="panel-title">
           <div>
@@ -1182,6 +1284,11 @@ function SettingsPanel({
         {running && (
           <Notice>Hentikan monitoring sebelum mengubah konfigurasi.</Notice>
         )}
+        <nav className="settings-index" aria-label="Bagian konfigurasi">
+          <a href="#settings-monitor">Monitoring</a>
+          <a href="#settings-bid">Penawaran</a>
+          <a href="#settings-whatsapp">WhatsApp</a>
+        </nav>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -1206,7 +1313,14 @@ function SettingsPanel({
         >
           <fieldset disabled={running || !!busy}>
             <legend className="sr-only">Konfigurasi monitoring dan GOWA</legend>
-            <div className="form-grid">
+            <section
+              className="settings-group"
+              id="settings-monitor"
+              aria-labelledby="settings-monitor-title"
+            >
+              <h3 id="settings-monitor-title">
+                <Activity size={18} /> Monitoring
+              </h3>
               <div className="field">
                 <Label htmlFor="minutes">Interval pengecekan (menit)</Label>
                 <Input
@@ -1221,6 +1335,58 @@ function SettingsPanel({
                 />
                 <p className="field-help">Antara 1 dan 60 menit.</p>
               </div>
+              <div className="switch-field">
+                <div>
+                  <Label htmlFor="auth-alerts">Peringatan autentikasi</Label>
+                  <p>
+                    Kirim satu peringatan saat autentikasi gagal dan satu pesan
+                    saat pulih.
+                  </p>
+                </div>
+                <Switch
+                  id="auth-alerts"
+                  checked={alerts}
+                  onCheckedChange={setAlerts}
+                />
+              </div>
+            </section>
+            <section
+              className="settings-group"
+              id="settings-bid"
+              aria-labelledby="settings-bid-title"
+              data-scroll-reveal
+            >
+              <h3 id="settings-bid-title">
+                <ArrowUpRight size={18} /> Penawaran
+              </h3>
+              <div className="switch-field">
+                <div>
+                  <Label htmlFor="auto-bid">
+                    Bid otomatis pengembangan sistem
+                  </Label>
+                  <p>
+                    AI menilai lingkup dan menyiapkan draft saat monitoring
+                    berjalan. Proyek web, mobile, bug fixing, redesign, dan
+                    penambahan fitur langsung diajukan. Proyek lain menunggu
+                    persetujuanmu.
+                  </p>
+                </div>
+                <Switch
+                  id="auto-bid"
+                  checked={autoBid}
+                  onCheckedChange={setAutoBid}
+                />
+              </div>
+            </section>
+            <section
+              className="settings-group"
+              id="settings-whatsapp"
+              aria-labelledby="settings-whatsapp-title"
+              data-scroll-reveal
+            >
+              <h3 id="settings-whatsapp-title">
+                <WhatsappLogo size={18} /> WhatsApp
+              </h3>
               <div className="field">
                 <Label htmlFor="phone">Nomor WhatsApp tujuan</Label>
                 <Input
@@ -1235,94 +1401,58 @@ function SettingsPanel({
                   Gunakan kode negara, misalnya 62813…
                 </p>
               </div>
-            </div>
-            <div className="form-divider">
-              <h3>Koneksi GOWA</h3>
-              <p>Credential ini digunakan backend untuk mengirim notifikasi.</p>
-            </div>
-            <div className="field">
-              <Label htmlFor="gowaUrl">URL GOWA</Label>
-              <Input
-                id="gowaUrl"
-                name="gowaUrl"
-                type="url"
-                required
-                defaultValue={config.gowaUrl}
-              />
-              <p className="field-help">
-                Gunakan origin GOWA yang diizinkan, tanpa path endpoint.
-              </p>
-            </div>
-            <div className="form-grid">
               <div className="field">
-                <Label htmlFor="gowaUsername">Username GOWA</Label>
+                <Label htmlFor="gowaUrl">URL GOWA</Label>
                 <Input
-                  id="gowaUsername"
-                  name="gowaUsername"
+                  id="gowaUrl"
+                  name="gowaUrl"
+                  type="url"
                   required
-                  defaultValue={config.gowaUsername}
-                  autoComplete="off"
+                  defaultValue={config.gowaUrl}
                 />
-              </div>
-              <div className="field">
-                <Label htmlFor="deviceId">Device ID</Label>
-                <Input
-                  id="deviceId"
-                  name="deviceId"
-                  required
-                  defaultValue={config.deviceId}
-                />
-              </div>
-            </div>
-            <div className="field">
-              <Label htmlFor="gowaPassword">Password GOWA</Label>
-              <Input
-                id="gowaPassword"
-                name="gowaPassword"
-                type="password"
-                autoComplete="new-password"
-                placeholder={
-                  config.hasGowaPassword
-                    ? "Sudah tersimpan. Kosongkan untuk mempertahankan."
-                    : "Masukkan password GOWA"
-                }
-              />
-              <p className="field-help">
-                Password tersimpan tidak pernah dikirim kembali ke browser.
-              </p>
-            </div>
-            <div className="switch-field">
-              <div>
-                <Label htmlFor="auth-alerts">Peringatan autentikasi</Label>
-                <p>
-                  Kirim satu peringatan saat autentikasi gagal dan satu pesan
-                  saat pulih.
+                <p className="field-help">
+                  Gunakan origin GOWA yang diizinkan, tanpa path endpoint.
                 </p>
               </div>
-              <Switch
-                id="auth-alerts"
-                checked={alerts}
-                onCheckedChange={setAlerts}
-              />
-            </div>
-            <div className="switch-field">
-              <div>
-                <Label htmlFor="auto-bid">
-                  Bid otomatis pengembangan sistem
-                </Label>
-                <p>
-                  AI menilai lingkup dan menyiapkan draft saat monitoring
-                  berjalan. Proyek web, mobile, bug fixing, redesign, dan
-                  penambahan fitur langsung diajukan. Proyek lain menunggu
-                  persetujuanmu.
+              <div className="form-grid">
+                <div className="field">
+                  <Label htmlFor="gowaUsername">Username GOWA</Label>
+                  <Input
+                    id="gowaUsername"
+                    name="gowaUsername"
+                    required
+                    defaultValue={config.gowaUsername}
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="field">
+                  <Label htmlFor="deviceId">Device ID</Label>
+                  <Input
+                    id="deviceId"
+                    name="deviceId"
+                    required
+                    defaultValue={config.deviceId}
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <Label htmlFor="gowaPassword">Password GOWA</Label>
+                <Input
+                  id="gowaPassword"
+                  name="gowaPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder={
+                    config.hasGowaPassword
+                      ? "Sudah tersimpan. Kosongkan untuk mempertahankan."
+                      : "Masukkan password GOWA"
+                  }
+                />
+                <p className="field-help">
+                  Password tersimpan tidak pernah dikirim kembali ke browser.
                 </p>
               </div>
-              <Switch
-                id="auto-bid"
-                checked={autoBid}
-                onCheckedChange={setAutoBid}
-              />
-            </div>
+            </section>
             <Button type="submit">
               <GearSix />
               {busy === "settings" ? "Menyimpan…" : "Simpan konfigurasi"}

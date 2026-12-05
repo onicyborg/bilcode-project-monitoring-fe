@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
+  ArrowLeft,
+  ChevronRight,
   Clock,
   Send,
   RefreshCw,
@@ -134,6 +136,7 @@ export function BidsPanel({
   const [selected, setSelected] = useState<Project | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const [openProjectId, setOpenProjectId] = useState<number | null>(null);
   const [highlight, setHighlight] = useState<number | null>(null);
   const query = `/bids?projectPage=${projectPage}&applicationPage=${applicationPage}&projectFilter=${projectFilter}&applicationFilter=${applicationFilter}&limit=10${highlight ? `&focusProject=${highlight}` : ""}`;
   const page = view === "projects" ? projectPage : applicationPage;
@@ -205,6 +208,7 @@ export function BidsPanel({
     );
     if (id > 0) {
       setHighlight(id);
+      setOpenProjectId(id);
       setProjectFilter("all");
     }
   }, []);
@@ -279,6 +283,11 @@ export function BidsPanel({
       setWorking(false);
     }
   }
+  const openedProject = data?.projects.find(
+    (project) => project.projectId === openProjectId,
+  );
+  const detail = openedProject ?? data?.projects[0];
+
   return (
     <div className="bids-workspace">
       <div className="panel bids-toolbar">
@@ -351,6 +360,7 @@ export function BidsPanel({
                       className="inline-button"
                       onClick={() => {
                         setHighlight(null);
+                        setOpenProjectId(null);
                         setProjectFilter("available");
                         setProjectPage(1);
                       }}
@@ -367,6 +377,7 @@ export function BidsPanel({
                     disabled={working}
                     onChange={(e) => {
                       setProjectFilter(e.target.value);
+                      setOpenProjectId(null);
                       setProjectPage(1);
                       setHighlight(null);
                     }}
@@ -414,245 +425,297 @@ export function BidsPanel({
                     </p>
                   </div>
                 ) : (
-                  <div className="bid-project-grid">
-                    {data.projects.map((project) => {
-                      const canSubmit =
-                        project.available &&
-                        !project.hasApplied &&
-                        project.bidDeadlineStatus !== "UNKNOWN" &&
-                        project.bidDeadlineStatus !== "EXPIRED" &&
-                        (!project.applicationState ||
-                          project.applicationState === "FAILED") &&
-                        data.aiConfigured;
-                      return (
-                        <article
-                          className="panel bid-project"
+                  <div
+                    className="project-workbench"
+                    data-detail-open={Boolean(openedProject)}
+                  >
+                    <div className="project-queue" aria-label="Daftar proyek">
+                      {data.projects.map((project) => (
+                        <button
+                          type="button"
                           key={project.projectId}
-                          data-highlighted={highlight === project.projectId}
+                          className="project-queue-item"
+                          aria-pressed={detail?.projectId === project.projectId}
+                          onClick={() => setOpenProjectId(project.projectId)}
                         >
-                          <div className="bid-project-meta">
-                            <span>
+                          <span>
+                            <small>
                               #{project.projectId} ·{" "}
                               {project.payload.service_type || "Proyek Bilcode"}
-                            </span>
-                            <span className="status status-neutral">
-                              {project.applicationState === "UNKNOWN"
-                                ? "Belum pasti"
-                                : ["GENERATING", "SUBMITTING"].includes(
-                                      project.applicationState || "",
-                                    )
-                                  ? "Sedang diproses"
-                                  : project.applicationState === "CONFIRMED"
-                                    ? "Sudah diajukan"
-                                    : project.applicationState === "FAILED" &&
-                                        project.available
-                                      ? "Bisa dicoba ulang"
-                                      : project.hasApplied
-                                        ? "Sudah dilamar"
-                                        : project.available
-                                          ? "Tersedia"
-                                          : "Tidak tersedia"}
-                            </span>
-                          </div>
-                          <h3>{project.title}</h3>
-                          <p className="field-help">
-                            <Clock size={14} aria-hidden="true" /> Deadline:{" "}
-                            {project.payload.deadline || "Belum jelas"}
-                          </p>
-                          {project.available &&
-                            !project.hasApplied &&
-                            project.bidDeadlineStatus === "MANUAL_ONLY" && (
-                              <p className="notice">
-                                Sisa waktu kurang dari 24 jam. Periksa jadwal
-                                sebelum mengirim bid secara manual.
-                              </p>
-                            )}
-                          <p className="field-help">
-                            <Users size={14} aria-hidden="true" />
-                            {typeof project.payload.bids_count === "number" &&
-                            Number.isSafeInteger(project.payload.bids_count) &&
-                            project.payload.bids_count >= 0
-                              ? `${new Intl.NumberFormat("id-ID").format(project.payload.bids_count)} pelamar`
-                              : "Jumlah pelamar belum tersedia"}
-                          </p>
-                          <details open={highlight === project.projectId}>
-                            <summary>Detail kebutuhan</summary>
-                            <p className="bid-description">
-                              {project.payload.description ||
-                                "Deskripsi belum tersedia."}
-                            </p>
-                          </details>
-                          {project.draft && (
-                            <BidGenerationHistory
-                              projectId={project.projectId}
-                            />
-                          )}
-                          {project.draft && (
-                            <div>
-                              <p className="field-help">
-                                {project.draft.version !== project.version
-                                  ? "Lingkup berubah; draft perlu diperbarui."
-                                  : project.draft.state === "READY"
-                                    ? project.draft.isDevelopment
-                                      ? "Pengembangan sistem · draft siap"
-                                      : "Persetujuan manual · draft siap"
-                                    : project.draft.state === "PREPARING"
-                                      ? "AI sedang menilai & menyusun draft…"
-                                      : "Draft gagal · klasifikasi belum dapat digunakan"}
-                              </p>
-                              <p className="field-help">
-                                {project.draft.reason ||
-                                  project.draft.lastError}
-                              </p>
-                              {project.draft.reason &&
-                                project.draft.lastError && (
-                                  <p className="field-help">
-                                    {project.draft.lastError}
-                                  </p>
-                                )}
-                              {project.draft.autoAttempted &&
-                                !project.applicationState && (
-                                  <p className="field-help">
-                                    Proses otomatis sudah dicoba. Periksa
-                                    ketersediaan dan konfirmasi manual bila
-                                    ingin melanjutkan.
-                                  </p>
-                                )}
-                              {project.draft.analysis?.engine === "Hermes" && (
-                                <p className="field-help">
-                                  Dianalisis oleh Hermes
-                                </p>
-                              )}
-                              {Array.isArray(
-                                project.draft.analysis?.sources_review,
-                              ) &&
-                                project.draft.analysis.sources_review.length >
-                                  0 && (
-                                  <details>
-                                    <summary>
-                                      Hasil analisis lampiran dan tautan
-                                    </summary>
-                                    <ul className="list-disc pl-5">
-                                      {project.draft.analysis.sources_review.map(
-                                        (source, index) => (
-                                          <li
-                                            key={index}
-                                            className="break-words"
-                                          >
-                                            <strong>
-                                              {project.draft?.analysis?.sources?.find(
-                                                (item) =>
-                                                  item.id === source.source_id,
-                                              )?.name || source.source_id}
-                                            </strong>{" "}
-                                            ·{" "}
-                                            {source.status === "reviewed"
-                                              ? "Diperiksa"
-                                              : "Perlu review"}{" "}
-                                            · {source.summary}
-                                          </li>
-                                        ),
-                                      )}
-                                    </ul>
-                                  </details>
-                                )}
-                              {project.draft.proposalPayload != null && (
-                                <details>
-                                  <summary>Draft proposal tersimpan</summary>
-                                  <pre className="bid-payload">
-                                    {JSON.stringify(
-                                      project.draft.proposalPayload,
-                                      null,
-                                      2,
-                                    )}
-                                  </pre>
-                                </details>
-                              )}
-                            </div>
-                          )}
-                          {project.available &&
-                            !project.hasApplied &&
-                            (!project.applicationState ||
-                              project.applicationState === "FAILED") &&
-                            project.draft?.state !== "PREPARING" && (
-                              <Button
-                                variant="outline"
-                                disabled={working}
-                                onClick={() => void prepare(project)}
-                              >
-                                {project.draft?.edited
-                                  ? "Analisis ulang (ganti draft edit)"
-                                  : "Siapkan / perbarui draft"}
-                              </Button>
-                            )}
-                          {project.draft?.reviewRequired && (
-                            <div className="notice">
-                              <p>
-                                {project.draft.reviewApproved
-                                  ? "Review tersimpan. Konfirmasi untuk mengirim payload ini."
-                                  : data?.autoBid &&
-                                      (!project.bidDeadlineStatus ||
-                                        project.bidDeadlineStatus ===
-                                          "ELIGIBLE") &&
-                                      project.draft.isDevelopment &&
-                                      project.draft.analysis?.engine ===
-                                        "Hermes" &&
-                                      !project.draft.edited
-                                    ? "Ada catatan tentang sumber atau lingkup. Auto-bid tetap dapat berjalan setelah pemeriksaan backend lolos."
-                                    : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
-                              </p>
-                            </div>
-                          )}
-                          {project.draft &&
-                            project.draft.state !== "PREPARING" &&
-                            project.draft.version === project.version &&
+                            </small>
+                            <strong>{project.title}</strong>
+                            <small>
+                              {!project.available
+                                ? "Diarsipkan"
+                                : project.hasApplied
+                                  ? "Sudah dilamar"
+                                  : project.draft?.state === "READY"
+                                    ? "Draft siap"
+                                    : "Tersedia"}
+                            </small>
+                          </span>
+                          <ChevronRight size={17} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                    <div className="project-inspector">
+                      <Button
+                        className="project-back"
+                        variant="ghost"
+                        onClick={() => setOpenProjectId(null)}
+                      >
+                        <ArrowLeft size={17} aria-hidden="true" /> Daftar proyek
+                      </Button>
+                      {detail &&
+                        (() => {
+                          const project = detail;
+                          const canSubmit =
                             project.available &&
                             !project.hasApplied &&
+                            project.bidDeadlineStatus !== "UNKNOWN" &&
+                            project.bidDeadlineStatus !== "EXPIRED" &&
                             (!project.applicationState ||
-                              project.applicationState === "FAILED") && (
+                              project.applicationState === "FAILED") &&
+                            data.aiConfigured;
+                          return (
+                            <article
+                              className="panel bid-project"
+                              key={project.projectId}
+                              data-highlighted={highlight === project.projectId}
+                            >
+                              <div className="bid-project-meta">
+                                <span>
+                                  #{project.projectId} ·{" "}
+                                  {project.payload.service_type ||
+                                    "Proyek Bilcode"}
+                                </span>
+                                <span className="status status-neutral">
+                                  {project.applicationState === "UNKNOWN"
+                                    ? "Belum pasti"
+                                    : ["GENERATING", "SUBMITTING"].includes(
+                                          project.applicationState || "",
+                                        )
+                                      ? "Sedang diproses"
+                                      : project.applicationState === "CONFIRMED"
+                                        ? "Sudah diajukan"
+                                        : project.applicationState ===
+                                              "FAILED" && project.available
+                                          ? "Bisa dicoba ulang"
+                                          : project.hasApplied
+                                            ? "Sudah dilamar"
+                                            : project.available
+                                              ? "Tersedia"
+                                              : "Tidak tersedia"}
+                                </span>
+                              </div>
+                              <h3>{project.title}</h3>
+                              <p className="field-help">
+                                <Clock size={14} aria-hidden="true" /> Deadline:{" "}
+                                {project.payload.deadline || "Belum jelas"}
+                              </p>
+                              {project.available &&
+                                !project.hasApplied &&
+                                project.bidDeadlineStatus === "MANUAL_ONLY" && (
+                                  <p className="notice">
+                                    Sisa waktu kurang dari 24 jam. Periksa
+                                    jadwal sebelum mengirim bid secara manual.
+                                  </p>
+                                )}
+                              <p className="field-help">
+                                <Users size={14} aria-hidden="true" />
+                                {typeof project.payload.bids_count ===
+                                  "number" &&
+                                Number.isSafeInteger(
+                                  project.payload.bids_count,
+                                ) &&
+                                project.payload.bids_count >= 0
+                                  ? `${new Intl.NumberFormat("id-ID").format(project.payload.bids_count)} pelamar`
+                                  : "Jumlah pelamar belum tersedia"}
+                              </p>
+                              <details open={highlight === project.projectId}>
+                                <summary>Detail kebutuhan</summary>
+                                <p className="bid-description">
+                                  {project.payload.description ||
+                                    "Deskripsi belum tersedia."}
+                                </p>
+                              </details>
+                              {project.draft && (
+                                <BidGenerationHistory
+                                  projectId={project.projectId}
+                                />
+                              )}
+                              {project.draft && (
+                                <div>
+                                  <p className="field-help">
+                                    {project.draft.version !== project.version
+                                      ? "Lingkup berubah; draft perlu diperbarui."
+                                      : project.draft.state === "READY"
+                                        ? project.draft.isDevelopment
+                                          ? "Pengembangan sistem · draft siap"
+                                          : "Persetujuan manual · draft siap"
+                                        : project.draft.state === "PREPARING"
+                                          ? "AI sedang menilai & menyusun draft…"
+                                          : "Draft gagal · klasifikasi belum dapat digunakan"}
+                                  </p>
+                                  <p className="field-help">
+                                    {project.draft.reason ||
+                                      project.draft.lastError}
+                                  </p>
+                                  {project.draft.reason &&
+                                    project.draft.lastError && (
+                                      <p className="field-help">
+                                        {project.draft.lastError}
+                                      </p>
+                                    )}
+                                  {project.draft.autoAttempted &&
+                                    !project.applicationState && (
+                                      <p className="field-help">
+                                        Proses otomatis sudah dicoba. Periksa
+                                        ketersediaan dan konfirmasi manual bila
+                                        ingin melanjutkan.
+                                      </p>
+                                    )}
+                                  {project.draft.analysis?.engine ===
+                                    "Hermes" && (
+                                    <p className="field-help">
+                                      Dianalisis oleh Hermes
+                                    </p>
+                                  )}
+                                  {Array.isArray(
+                                    project.draft.analysis?.sources_review,
+                                  ) &&
+                                    project.draft.analysis.sources_review
+                                      .length > 0 && (
+                                      <details>
+                                        <summary>
+                                          Hasil analisis lampiran dan tautan
+                                        </summary>
+                                        <ul className="list-disc pl-5">
+                                          {project.draft.analysis.sources_review.map(
+                                            (source, index) => (
+                                              <li
+                                                key={index}
+                                                className="break-words"
+                                              >
+                                                <strong>
+                                                  {project.draft?.analysis?.sources?.find(
+                                                    (item) =>
+                                                      item.id ===
+                                                      source.source_id,
+                                                  )?.name || source.source_id}
+                                                </strong>{" "}
+                                                ·{" "}
+                                                {source.status === "reviewed"
+                                                  ? "Diperiksa"
+                                                  : "Perlu review"}{" "}
+                                                · {source.summary}
+                                              </li>
+                                            ),
+                                          )}
+                                        </ul>
+                                      </details>
+                                    )}
+                                  {project.draft.proposalPayload != null && (
+                                    <details>
+                                      <summary>
+                                        Draft proposal tersimpan
+                                      </summary>
+                                      <pre className="bid-payload">
+                                        {JSON.stringify(
+                                          project.draft.proposalPayload,
+                                          null,
+                                          2,
+                                        )}
+                                      </pre>
+                                    </details>
+                                  )}
+                                </div>
+                              )}
+                              {project.available &&
+                                !project.hasApplied &&
+                                (!project.applicationState ||
+                                  project.applicationState === "FAILED") &&
+                                project.draft?.state !== "PREPARING" && (
+                                  <Button
+                                    variant="outline"
+                                    disabled={working}
+                                    onClick={() => void prepare(project)}
+                                  >
+                                    {project.draft?.edited
+                                      ? "Analisis ulang (ganti draft edit)"
+                                      : "Siapkan / perbarui draft"}
+                                  </Button>
+                                )}
+                              {project.draft?.reviewRequired && (
+                                <div className="notice">
+                                  <p>
+                                    {project.draft.reviewApproved
+                                      ? "Review tersimpan. Konfirmasi untuk mengirim payload ini."
+                                      : data?.autoBid &&
+                                          (!project.bidDeadlineStatus ||
+                                            project.bidDeadlineStatus ===
+                                              "ELIGIBLE") &&
+                                          project.draft.isDevelopment &&
+                                          project.draft.analysis?.engine ===
+                                            "Hermes" &&
+                                          !project.draft.edited
+                                        ? "Ada catatan tentang sumber atau lingkup. Auto-bid tetap dapat berjalan setelah pemeriksaan backend lolos."
+                                        : "Lampiran atau lingkup memerlukan review. Periksa dan simpan payload sebelum mengajukan."}
+                                  </p>
+                                </div>
+                              )}
+                              {project.draft &&
+                                project.draft.state !== "PREPARING" &&
+                                project.draft.version === project.version &&
+                                project.available &&
+                                !project.hasApplied &&
+                                (!project.applicationState ||
+                                  project.applicationState === "FAILED") && (
+                                  <Button
+                                    variant="outline"
+                                    disabled={working}
+                                    onClick={() => setEditing(project)}
+                                  >
+                                    Review & edit payload
+                                  </Button>
+                                )}
+                              <p className="field-help">
+                                Terlihat pada {time(project.observedAt)}
+                              </p>
                               <Button
-                                variant="outline"
-                                disabled={working}
-                                onClick={() => setEditing(project)}
+                                disabled={
+                                  working ||
+                                  !canSubmit ||
+                                  !!(
+                                    project.draft?.reviewRequired &&
+                                    !project.draft.reviewApproved
+                                  )
+                                }
+                                onClick={() => setSelected(project)}
                               >
-                                Review & edit payload
+                                <Send size={16} aria-hidden="true" />
+                                {project.applicationState &&
+                                project.applicationState !== "FAILED"
+                                  ? localState[project.applicationState] ||
+                                    project.applicationState
+                                  : project.applicationState === "FAILED"
+                                    ? "Konfirmasi & coba lagi"
+                                    : project.draft?.state === "READY" &&
+                                        project.draft.version ===
+                                          project.version
+                                      ? "Konfirmasi & kirim draft"
+                                      : "Konfirmasi & ajukan"}
                               </Button>
-                            )}
-                          <p className="field-help">
-                            Terlihat pada {time(project.observedAt)}
-                          </p>
-                          <Button
-                            disabled={
-                              working ||
-                              !canSubmit ||
-                              !!(
-                                project.draft?.reviewRequired &&
-                                !project.draft.reviewApproved
-                              )
-                            }
-                            onClick={() => setSelected(project)}
-                          >
-                            <Send size={16} aria-hidden="true" />
-                            {project.applicationState &&
-                            project.applicationState !== "FAILED"
-                              ? localState[project.applicationState] ||
-                                project.applicationState
-                              : project.applicationState === "FAILED"
-                                ? "Konfirmasi & coba lagi"
-                                : project.draft?.state === "READY" &&
-                                    project.draft.version === project.version
-                                  ? "Konfirmasi & kirim draft"
-                                  : "Konfirmasi & ajukan"}
-                          </Button>
-                        </article>
-                      );
-                    })}
+                            </article>
+                          );
+                        })()}
+                    </div>
                   </div>
                 )}
               </section>
             </TabsContent>
             <TabsContent value="applications">
-              <section aria-labelledby="my-bids-title">
+              <section aria-labelledby="my-bids-title" data-scroll-reveal>
                 <div className="bid-filter-bar">
                   <label htmlFor="application-filter">Status penawaran</label>
                   <select
@@ -790,7 +853,7 @@ export function BidsPanel({
                 )}
               </section>
             </TabsContent>
-            <div className="pagination">
+            <div className="pagination" data-scroll-reveal>
               <span>
                 Halaman {page} dari {pages}
               </span>
