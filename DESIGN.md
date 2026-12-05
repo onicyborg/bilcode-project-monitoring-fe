@@ -1,33 +1,22 @@
-# Bilcode Monitoring interface
+# Bilcode Monitoring
 
-A personal operations workspace for connecting Bilcode sessions, controlling project polling, and checking WhatsApp delivery. The main decision is whether the account and gateway are ready to run; monitoring status and the next action take priority over activity counts.
+Panel operator untuk menjalankan monitoring, menyambungkan sesi Bilcode, meninjau penawaran, membaca percakapan, dan mengatur notifikasi. Acuan desain Indigo tersimpan di `../redesign-plan/after`.
 
-## Direction
+## Tema dan navigasi
 
-The UI UX Pro Max searches were reviewed against this existing web app. The generated operations landing/glassmorphism result did not fit an authenticated control panel. The verified `minimalism-and-swiss-style` match was selected instead: clear grids, high contrast, restrained effects, and functional grouping. Next.js navigation guidance and mobile fixed-navigation clearance informed implementation.
+- Tema terang menggunakan latar `#F2F3FA`, permukaan putih, serta aksi Indigo `#4843A4`. Tema gelap menggunakan latar `#161720`, permukaan `#212333`, serta aksi `#B6B1FF`. Status selalu memakai label bersama warna.
+- Desktop memakai navigasi horizontal di topbar. Mobile memakai Ringkasan, Proyek, Chat, dan Lainnya di bawah dengan ruang untuk safe area. Sesi Bilcode, Log & riwayat, dan Konfigurasi tersedia di Lainnya.
+- Layout Next.js mempertahankan sesi panel, topbar, dan polling ringkasan saat navigasi client-side. Permintaan riwayat hanya aktif pada halaman Log. Modul Penawaran dan Chat dimuat ketika dibutuhkan.
+- Motion memperhalus kemunculan konten. GSAP ScrollTrigger memberi transisi singkat pada bagian di bawah viewport. Lenis menangani gulir halaman, sementara editor, dialog, tabel, dan ruang chat memakai gulir native. Preferensi reduced motion mematikan animasi scroll.
 
-Retain the selected Nova foundation: IBM Plex Sans, one blue action accent, Lucide icons, and square controls. A navy navigation rail separates workspace navigation from white working surfaces. Light and dark themes use explicit semantic color pairs. Green/amber/red only describe actual statuses. No illustrative assets, decorative telemetry, invented counts, or charts.
+## Halaman
 
-Energy 2/5, rhythm 3/5, motion 1/5. UI UX Pro Max variance 4/10 and density 6/10 inform the layout. Primary actions use blue; panels and typography provide hierarchy. Short color transitions signal interaction; reduced motion is honored.
+- **Masuk** menampilkan konteks panel dan form akun operator, dengan kontrol tema dan visibilitas password.
+- **Ringkasan** mendahulukan status serta aksi monitoring, diikuti koneksi layanan, statistik, dan pengecekan terbaru.
+- **Sesi Bilcode** mendahulukan OTP email, dengan impor cookie sebagai opsi tambahan. Aktivitas sesi dan panduan ada pada panel pendamping.
+- **Proyek & penawaran** menempatkan antrean proyek di samping detail pada desktop. Mobile membuka detail dari daftar. Arsip, draft, hasil pengajuan, riwayat generasi, dan status penawaran tetap dapat ditinjau dengan filter.
+- **Chat** menampilkan inbox, percakapan, dan informasi proyek pada desktop lebar. Di mobile, inbox dan percakapan memakai layar masing-masing. Aksi, lampiran, dan metode pengiriman mengikuti alur chat yang ada.
+- **Log & riwayat** menggunakan tab sumber, filter level, dan paginasi. Tabel berubah menjadi catatan berlabel pada layar sempit. Detail payload tetap tersedia melalui dialog.
+- **Konfigurasi** mengelompokkan pengaturan menjadi Monitoring, Penawaran, dan WhatsApp. Aksi pengujian koneksi dan pesan memakai pengaturan yang sudah disimpan.
 
-## Layout
-
-- Desktop: fixed 238px sidebar, top workspace/account bar, maximum 1400px content area. Sidebar includes real navigation, a static description of the notification flow, and the signed-in operator.
-- Tablet: content panels stack before becoming cramped; connection summaries can sit side by side.
-- Mobile: sticky compact header and five-item bottom navigation with safe-area padding. The content reserves space for both bars. Controls are at least 44px high, text inputs use 16px text, forms stack, and tables become labeled records under 480px.
-- Content uses 16/20/24/28/32/40px spacing by hierarchy, with tabular figures for timing/counts.
-
-## Page priorities
-
-- Overview: actual counts and configured interval, followed by monitoring action panel, connection states, and recent checks. Empty states explain how records will appear.
-- Session: connect/validate/start progression; email OTP first. Cookie import is a native expandable alternative. Validation stays visible outside that disclosure. Stored-session timestamps and removal follow below.
-- Configuration: editable settings grouped by polling, destination, gateway, and alerts; delivery tests remain in a separate supporting panel with confirmation before sending.
-- Logs: real server records, keyboard-operable filters, pagination, and responsive labeled records. JSON details stay in a dialog.
-- Bids: cached project descriptions lead to one explicit confirmation. The confirmation states AI data sharing, amount zero, and immediate submission. Recorded bids show raw upstream status separately from delivery progress and WhatsApp transitions. Project and application groups remain separate so an available project cannot be mistaken for an accepted bid. Square status accents reuse the operations palette; the submit arrow denotes an outgoing proposal.
-- Bid results: the server message and next action lead each result, followed by stage/HTTP/code facts. The left status border distinguishes confirmed, failed, and uncertain results using the existing semantic palette. Response JSON is secondary disclosure; full history uses a paginated, scrollable dialog to keep the primary project list readable. Facts stack on phones, long text wraps, and dialog focus returns to its trigger. Historical responses remain separate from current Bilcode status.
-- Bid browsing uses two keyboard-operable tabs to separate discovery from applications. Native labeled status selectors keep the longer filter list usable on phones without a crowded row of chips. Available projects are the default; archives remain accessible. Submission date appears near the application heading and drives ordering independently of sync activity. Each list has its own page state; changing a filter resets only its list.
-- Login: product purpose on a navy surface and a distinct form surface, with theme control and clear distinction between panel login and Bilcode login.
-
-## Verification
-
-Check desktop/tablet/phone widths, light/dark themes, overflow, login and logout, navigation and active states, OTP and cookie disclosure, validation placement, log tabs/records/dialogs, confirmation dialogs, keyboard focus, and content clearance above mobile navigation. Avoid real upstream OTP requests or WhatsApp messages during visual checks; use explicit browser fixtures where data is needed.
+Gunakan data simulasi untuk memeriksa kondisi loading, kosong, dan error tanpa memicu aksi ke Bilcode atau WhatsApp.

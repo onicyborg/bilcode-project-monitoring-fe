@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "lenis/dist/lenis.css";
+import "./indigo.css";
+import { MonitorApp } from "@/components/monitor-app";
 import { Providers } from "@/components/providers";
 import { IBM_Plex_Sans } from "next/font/google";
 import { cn } from "@/lib/utils";
@@ -24,7 +27,9 @@ export default function RootLayout({
       className={cn("font-sans", ibmPlexSans.variable)}
     >
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          <MonitorApp>{children}</MonitorApp>
+        </Providers>
       </body>
     </html>
   );
