@@ -30,6 +30,7 @@ type Project = {
   title: string;
   available: boolean;
   hasApplied: boolean;
+  bidDeadlineStatus?: "UNKNOWN" | "EXPIRED" | "MANUAL_ONLY" | "ELIGIBLE";
   version: string;
   applicationState: string | null;
   draft?: {
@@ -418,6 +419,8 @@ export function BidsPanel({
                       const canSubmit =
                         project.available &&
                         !project.hasApplied &&
+                        project.bidDeadlineStatus !== "UNKNOWN" &&
+                        project.bidDeadlineStatus !== "EXPIRED" &&
                         (!project.applicationState ||
                           project.applicationState === "FAILED") &&
                         data.aiConfigured;
@@ -456,6 +459,14 @@ export function BidsPanel({
                             <Clock size={14} aria-hidden="true" /> Deadline:{" "}
                             {project.payload.deadline || "Belum jelas"}
                           </p>
+                          {project.available &&
+                            !project.hasApplied &&
+                            project.bidDeadlineStatus === "MANUAL_ONLY" && (
+                              <p className="notice">
+                                Sisa waktu kurang dari 24 jam. Periksa jadwal
+                                sebelum mengirim bid secara manual.
+                              </p>
+                            )}
                           <p className="field-help">
                             <Users size={14} aria-hidden="true" />
                             {typeof project.payload.bids_count === "number" &&
@@ -580,6 +591,9 @@ export function BidsPanel({
                                 {project.draft.reviewApproved
                                   ? "Review tersimpan. Konfirmasi untuk mengirim payload ini."
                                   : data?.autoBid &&
+                                      (!project.bidDeadlineStatus ||
+                                        project.bidDeadlineStatus ===
+                                          "ELIGIBLE") &&
                                       project.draft.isDevelopment &&
                                       project.draft.analysis?.engine ===
                                         "Hermes" &&
