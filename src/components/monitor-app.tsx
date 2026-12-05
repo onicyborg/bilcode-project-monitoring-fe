@@ -460,7 +460,11 @@ export function MonitorApp({ children }: { children: ReactNode }) {
             </button>
           </DialogTrigger>
         </nav>
-        <DialogContent className="mobile-more" data-lenis-prevent>
+        <DialogContent
+          className="mobile-more"
+          placement="bottom"
+          data-lenis-prevent
+        >
           <DialogHeader>
             <DialogTitle>Lainnya</DialogTitle>
             <DialogDescription className="sr-only">
